@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fedguard-iot"
+version = "0.1.0"
+description = "Federated learning IoT intrusion detection system with autonomous threat neutralization."
+readme = "README.md"
+authors = [{ name = "FedGuard-IoT", email = "info@example.com" }]
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "flwr>=1.8.0",
+    "torch>=2.1.0",
+    "numpy>=1.26.0",
+    "scikit-learn>=1.4.0",
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "websockets>=12.0",
+    "langchain>=0.2.0",
+    "langchain-openai>=0.1.0",
+    "langchain-anthropic>=0.1.0",
+    "pydantic>=2.6.0",
+    "python-dotenv>=1.0.0",
+    "pandas>=2.2.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["fedguard*"]

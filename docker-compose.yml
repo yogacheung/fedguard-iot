@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  dashboard:
+    build: .
+    command: uvicorn fedguard.dashboard.server:app --host 0.0.0.0 --port 8080
+    ports:
+      - "8080:8080"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    networks:
+      - fedguard-net
+
+  fl-server:
+    build: .
+    command: python -c "from fedguard.federation.server import start_server; start_server('0.0.0.0:8081', num_rounds=5, min_clients=2)"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - dashboard
+    networks:
+      - fedguard-net
+
+  fl-client-1:
+    build: .
+    command: python -c "import time; time.sleep(3); from fedguard.federation.client import start_client; start_client('fl-server:8081', 'client-1')"
+    depends_on:
+      - fl-server
+    networks:
+      - fedguard-net
+
+  fl-client-2:
+    build: .
+    command: python -c "import time; time.sleep(4); from fedguard.federation.client import start_client; start_client('fl-server:8081', 'client-2')"
+    depends_on:
+      - fl-server
+    networks:
+      - fedguard-net
+
+networks:
+  fedguard-net:
+    driver: bridge

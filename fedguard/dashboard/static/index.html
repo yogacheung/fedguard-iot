@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FedGuard-IoT Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0a0a1a;
+            --panel-bg: #15152a;
+            --text-main: #e0e0ff;
+            --accent: #00ff88;
+            --alert: #ff3366;
+            --warning: #ffcc00;
+            --border: #2a2a4a;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1, h2, h3 { color: var(--accent); margin-top: 0; }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        .status-badge {
+            background: rgba(0, 255, 136, 0.1);
+            color: var(--accent);
+            padding: 5px 10px;
+            border-radius: 4px;
+            border: 1px solid var(--accent);
+            font-weight: bold;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+
+        .panel {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            background: rgba(255,255,255,0.05);
+            padding: 15px;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--accent);
+            margin-top: 5px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th { color: var(--accent); }
+
+        .severity-CRITICAL { color: var(--alert); font-weight: bold; }
+        .severity-HIGH { color: #ff6b6b; font-weight: bold; }
+        .severity-MEDIUM { color: var(--warning); }
+        .severity-LOW { color: var(--accent); }
+
+        .log-feed {
+            height: 300px;
+            overflow-y: auto;
+            background: rgba(0,0,0,0.3);
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 13px;
+        }
+
+        .log-entry { margin-bottom: 5px; border-bottom: 1px dashed #333; padding-bottom: 5px; }
+        .log-time { color: #888; margin-right: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🛡️ FedGuard-IoT Autonomous SOC</h1>
+        <div class="status-badge" id="ws-status">Connecting...</div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-box">
+            <div>Federation Round</div>
+            <div class="stat-value" id="stat-round">0</div>
+        </div>
+        <div class="stat-box">
+            <div>Active Clients</div>
+            <div class="stat-value" id="stat-clients">0</div>
+        </div>
+        <div class="stat-box">
+            <div>Global Loss (MSE)</div>
+            <div class="stat-value" id="stat-loss">0.0000</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <!-- Left Column -->
+        <div>
+            <div class="panel" style="margin-bottom: 20px;">
+                <h2>Live Anomaly Scores</h2>
+                <canvas id="scoreChart"></canvas>
+            </div>
+            
+            <div class="panel">
+                <h2>Threat Timeline</h2>
+                <div class="log-feed" id="threat-feed">
+                    <!-- Logs injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column -->
+        <div class="panel">
+            <h2>Active Mitigation Rules</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Device ID</th>
+                        <th>Action</th>
+                        <th>IPTables Command</th>
+                    </tr>
+                </thead>
+                <tbody id="rules-table">
+                    <!-- Rules injected here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Setup Chart
+        const ctx = document.getElementById('scoreChart').getContext('2d');
+        const scoreChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Device 1', borderColor: '#00ff88', data: [], tension: 0.4 },
+                    { label: 'Device 2', borderColor: '#00aaff', data: [], tension: 0.4 },
+                    { label: 'Device 3', borderColor: '#ffcc00', data: [], tension: 0.4 }
+                ]
+            },
+            options: {
+                responsive: true,
+                animation: false,
+                scales: {
+                    y: { min: 0, max: 1.0, grid: { color: '#2a2a4a' } },
+                    x: { grid: { color: '#2a2a4a' } }
+                },
+                plugins: {
+                    legend: { labels: { color: '#e0e0ff' } }
+                }
+            }
+        });
+
+        const maxDataPoints = 30;
+
+        function updateChart(device, score) {
+            // Very simplified charting logic for the demo
+            const now = new Date().toLocaleTimeString();
+            scoreChart.data.labels.push(now);
+            if (scoreChart.data.labels.length > maxDataPoints) {
+                scoreChart.data.labels.shift();
+            }
+
+            let dIdx = 0;
+            if (device.includes("2")) dIdx = 1;
+            if (device.includes("3")) dIdx = 2;
+
+            scoreChart.data.datasets.forEach((ds, i) => {
+                const val = (i === dIdx) ? score : (ds.data.length > 0 ? ds.data[ds.data.length - 1] : 0);
+                ds.data.push(val);
+                if (ds.data.length > maxDataPoints) ds.data.shift();
+            });
+
+            scoreChart.update();
+        }
+
+        // Setup WebSocket
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws`;
+        const ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+            document.getElementById('ws-status').innerText = 'LIVE';
+            document.getElementById('ws-status').style.borderColor = '#00ff88';
+            document.getElementById('ws-status').style.color = '#00ff88';
+        };
+
+        ws.onclose = () => {
+            document.getElementById('ws-status').innerText = 'OFFLINE';
+            document.getElementById('ws-status').style.borderColor = '#ff3366';
+            document.getElementById('ws-status').style.color = '#ff3366';
+        };
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            
+            if (msg.type === 'init' || msg.type === 'federation_update') {
+                const fed = msg.data || msg.federation;
+                if(fed) {
+                    document.getElementById('stat-round').innerText = fed.round;
+                    document.getElementById('stat-clients').innerText = fed.active_clients;
+                    document.getElementById('stat-loss').innerText = parseFloat(fed.global_loss).toFixed(4);
+                }
+            }
+            
+            if (msg.type === 'init') {
+                msg.anomalies.forEach(addAnomalyToFeed);
+                msg.rules.forEach(addRuleToTable);
+            }
+
+            if (msg.type === 'new_anomaly') {
+                addAnomalyToFeed(msg.data);
+                updateChart(msg.data.device_id, msg.data.score);
+            }
+
+            if (msg.type === 'new_rule') {
+                addRuleToTable(msg.data);
+            }
+        };
+
+        function addAnomalyToFeed(a) {
+            const feed = document.getElementById('threat-feed');
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            const time = new Date(a.timestamp).toLocaleTimeString();
+            div.innerHTML = `<span class="log-time">[${time}]</span> 
+                             <span style="color:#00aaff">[${a.device_id}]</span> 
+                             Score: <b>${a.score.toFixed(3)}</b> 
+                             ${a.is_anomaly ? '<span class="severity-CRITICAL">ANOMALY DETECTED</span>' : ''}`;
+            feed.insertBefore(div, feed.firstChild);
+        }
+
+        function addRuleToTable(r) {
+            const table = document.getElementById('rules-table');
+            const tr = document.createElement('tr');
+            const time = new Date(r.created_at).toLocaleTimeString();
+            tr.innerHTML = `
+                <td>${time}</td>
+                <td>${r.device_id}</td>
+                <td><span class="severity-${r.action === 'BLOCK' ? 'CRITICAL' : 'HIGH'}">${r.action}</span></td>
+                <td style="font-family:monospace; font-size:11px;">${r.iptables_command.split('\n')[0]}</td>
+            `;
+            table.insertBefore(tr, table.firstChild);
+        }
+    </script>
+</body>
+</html>
